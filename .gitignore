@@ -1,0 +1,35 @@
+.state/
+__pycache__/
+*.pyc
+.env
+*.key
+*.conf
+
+# Local documentation, research, diagnostics and measurements
+/ARCHITECTURE.md
+/VALIDATION.md
+/LAB.md
+/examples/measurements.json
+reports/
+research/
+results/
+measurements/
+last-test.json
+*.log
+*.pcap
+*.pcapng
+
+# Local secrets, exported profiles and VM files
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.ovpn
+*.vhd
+*.vhdx
+*.vdi
+*.qcow2
+id_rsa
+id_ed25519
+*.bundle

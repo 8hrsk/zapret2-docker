@@ -1,0 +1,18 @@
+# Static DoH endpoint from DNSCrypt public-resolvers v3 (Cloudflare).
+listen_addresses = ['127.0.0.1:5353']
+server_names = ['lab-doh']
+ipv4_servers = true
+ipv6_servers = false
+dnscrypt_servers = false
+doh_servers = true
+odoh_servers = false
+http3 = false
+cache = false
+ignore_system_dns = true
+bootstrap_resolvers = []
+netprobe_timeout = 0
+timeout = 5000
+log_level = 2
+
+[static.'lab-doh']
+stamp = 'sdns://AgcAAAAAAAAABzEuMC4wLjEAEmRucy5jbG91ZGZsYXJlLmNvbQovZG5zLXF1ZXJ5'

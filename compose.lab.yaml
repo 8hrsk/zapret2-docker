@@ -1,0 +1,21 @@
+services:
+  paired:
+    image: python@sha256:bc21b0346f531d55bcf3759f1f03df668fa0f0ba6bb1f5fa50f395f9dd680ea7
+    platform: linux/amd64
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev,size=96m
+    working_dir: /tmp
+    volumes:
+      - ./tools/paired.py:/app/paired.py:ro
+      - ./tools/dnscrypt.toml:/app/dnscrypt.toml:ro
+      - ./z2.py:/app/z2.py:ro
+      - ./release.lock.json:/app/release.lock.json:ro
+      - ./examples:/app/examples:ro
+      - ${Z2_LAB_CACHE:?Use python z2.py dns-test}:/bundles:ro
+    environment:
+      Z2_STATE: /tmp/z2
+    command: ["python", "-B", "-u", "/app/paired.py"]

@@ -1,0 +1,25 @@
+name: zapret2-compat
+services:
+  check:
+    build:
+      context: ${Z2_BUNDLE:?Run ./z2 container-test}
+      network: none
+      dockerfile_inline: |
+        FROM scratch
+        WORKDIR /opt/zapret2
+        COPY nfq2/nfqws2 ./nfq2/nfqws2
+        COPY lua/ ./lua/
+        COPY docs/LICENSE.txt ./docs/LICENSE.txt
+        USER 65534:65534
+        ENTRYPOINT ["/opt/zapret2/nfq2/nfqws2"]
+    command:
+      - --interpreter
+      - --lua-init=@lua/zapret-lib.lua
+      - --lua-init=@lua/zapret-antidpi.lua
+      - --lua-init=@lua/zapret-auto.lua
+      - --lua-init=assert(fake and multisplit and multidisorder and circular)
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    restart: "no"

@@ -1,0 +1,44 @@
+name: zapret2-docker
+x-base: &base
+  image: z2-runtime:v1.0.9-1
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  restart: unless-stopped
+  tmpfs: ["/tmp:size=16m,mode=1777", "/run:size=16m,mode=755"]
+
+services:
+  gateway:
+    <<: *base
+    build: ./runtime
+    cap_add: [NET_ADMIN, NET_RAW, SETUID, SETGID, SETPCAP, KILL]
+    sysctls:
+      net.ipv4.ip_forward: "1"
+      net.netfilter.nf_conntrack_acct: "1"
+    ports:
+      - "${Z2_BIND:-0.0.0.0}:${Z2_PORT:-51820}:51820/udp"
+    volumes:
+      - ${Z2_HOME}/gateway:/state
+      - ${Z2_BUNDLE}:/opt/zapret2:ro
+    healthcheck:
+      test: ["CMD", "python3", "gateway.py", "health"]
+      interval: 10s
+      timeout: 4s
+      retries: 3
+  resolver:
+    <<: *base
+    network_mode: service:gateway
+    depends_on: [gateway]
+    user: "65534:65534"
+    volumes:
+      - ${Z2_HOME}/resolver:/resolver:ro
+    command: ["/resolver/dnscrypt-proxy", "-config", "/resolver/dnscrypt.toml"]
+  probe:
+    <<: *base
+    profiles: [test]
+    restart: "no"
+    cap_add: [NET_ADMIN]
+    depends_on: [gateway]
+    volumes:
+      - ${Z2_HOME}/probe:/client:ro
+    command: ["python3", "probe.py", "start"]

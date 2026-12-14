@@ -1,0 +1,20 @@
+{
+  "control": {
+    "target": "example.org",
+    "domains": ["^example.org"],
+    "ips": [],
+    "profiles": {"tls": "direct"}
+  },
+  "discord": {
+    "target": "discord.com",
+    "domains": ["discord.com", "discord.gg", "discordapp.com", "discordapp.net", "discord.media"],
+    "ips": [],
+    "profiles": {"tls": "direct", "h3": "direct"}
+  },
+  "youtube": {
+    "target": "www.youtube.com",
+    "domains": ["youtube.com", "youtu.be", "googlevideo.com", "ytimg.com", "youtubei.googleapis.com"],
+    "ips": [],
+    "profiles": {"tls": "direct", "h3": "direct"}
+  }
+}

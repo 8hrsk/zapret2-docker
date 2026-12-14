@@ -13,6 +13,8 @@ services:
       - ./tools/paired.py:/app/paired.py:ro
       - ./tools/dnscrypt.toml:/app/dnscrypt.toml:ro
       - ./z2.py:/app/z2.py:ro
+      - ./deploy.py:/app/deploy.py:ro
+      - ./runtime:/app/runtime:ro
       - ./release.lock.json:/app/release.lock.json:ro
       - ./examples:/app/examples:ro
       - ${Z2_LAB_CACHE:?Use python z2.py dns-test}:/bundles:ro

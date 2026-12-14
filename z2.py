@@ -18,6 +18,8 @@ import urllib.request
 import uuid
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+import deploy
 LOCK = json.loads((ROOT / "release.lock.json").read_text())
 TAG = LOCK["tag"]
 STATE = Path(os.environ.get("Z2_STATE", ROOT / ".state")).resolve()
@@ -83,6 +85,10 @@ def unpack(archive, target):
             with t.extractfile(item) as src, dest.open("xb") as out:
                 shutil.copyfileobj(src, out)
             dest.chmod(0o755 if item.mode & 0o111 or name.startswith("binaries/") else 0o644)
+    target.chmod(0o755)
+    for folder in target.rglob("*"):
+        if folder.is_dir():
+            folder.chmod(0o755)
 
 
 def tree_hash(base):
@@ -162,12 +168,22 @@ def smoke(base=RELEASE):
     raw = config.split('NFQWS2_OPT="', 1)[1].split('"', 1)[0].split()
     require(raw.count("--new") == 2, "Изменился формат config.default")
     with tempfile.TemporaryDirectory() as folder:
+        # nfqws2 drops privileges before reopening these public example lists.
+        Path(folder).chmod(0o755)
+        libs = []
+        for opt in LUA:
+            src = base / opt.split("@", 1)[1]
+            dst = Path(folder) / src.name
+            shutil.copyfile(src, dst)
+            dst.chmod(0o644)
+            libs.append("--lua-init=@" + str(dst))
         for kind, option in [("domains", "--hostlist"), ("ips", "--ipset")]:
             fixture = ROOT / "examples" / (kind + ".txt")
             path = Path(folder) / "list.txt"
             path.write_text("\n".join(normalize(fixture.read_text().splitlines(), kind)) + "\n")
+            path.chmod(0o644)
             args = [option + "=" + str(path) if s in ("<HOSTLIST>", "<HOSTLIST_NOAUTO>") else s for s in raw]
-            nfq(base, "--dry-run", "--qnum=220", *LUA, *args)
+            nfq(base, "--dry-run", "--qnum=220", *libs, *args)
             print("OK  HTTP, TLS, QUIC •", option, "• проверка аргументов и файлов")
     print("Пакеты не перехватывались. Доступность сервисов не проверялась.")
 
@@ -247,14 +263,18 @@ MENU = [
     ("doctor", "Диагностика хоста"),
     ("install", "Установить и проверить релиз"),
     ("test", "Проверить Lua и профили"),
+    ("manage", "Устройства, профили и состояние"),
     ("dns-test", "DoH + проверка zapret2 в Docker"),
     ("network-test", "Внешний IP хоста и Docker • HTTPS/UDP"),
+    ("up", "Установить и запустить шлюз Linux"),
+    ("live", "Проверить VPN, DNS и HTTPS"),
+    ("tune", "Подбор настроек сервиса"),
 ]
 
 
 def menu():
     labels = [label for _, label in MENU]
-    title = f"zapret2-docker  /  {TAG}  •  лаборатория"
+    title = f"zapret2-docker  /  {TAG}  •  MVP"
     if sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM", "dumb") != "dumb":
         try:
             import curses
@@ -304,7 +324,32 @@ def network_test(show_ip=False):
     subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "egress.py"), *flags], check=True)
 
 
+def manage():
+    print(" 1  Состояние и список устройств\n 2  Добавить устройство\n 3  Показать QR-код"
+          "\n 4  Отозвать ключ\n 5  Применить файл профилей\n 6  Вернуть предыдущие профили"
+          "\n 7  Остановить шлюз\n 0  Назад")
+    key = input(" › ").strip()
+    if key not in tuple("1234567"):
+        return
+    cmd = ("status", "add", "qr", "remove", "apply", "rollback", "down")[int(key)-1]
+    args = argparse.Namespace(command=cmd)
+    if cmd in ("add", "qr", "remove"):
+        args.name = input("Имя устройства (латиница): ").strip()
+    if cmd == "add":
+        args.endpoint = input("IPv4 или домен сервера без порта: ").strip().lower()
+    if cmd == "apply":
+        args.file = Path(input("Путь к файлу JSON [services.json]: ").strip() or "services.json")
+    if cmd in ("remove", "rollback", "down", "apply", "qr"):
+        if cmd == "qr":
+            print("QR-код содержит секретный ключ и останется в истории терминала.")
+        if input("Продолжить? [y/N] ").strip().lower() not in ("y", "д", "да"):
+            return
+    deploy.run(args, sys.modules[__name__])
+
+
 def run(args):
+    if args.command in deploy.COMMANDS:
+        return deploy.run(args, sys.modules[__name__])
     if args.command == "fetch":
         fetch(args.file)
         return
@@ -312,7 +357,7 @@ def run(args):
         for line in normalize(args.file.read_text().splitlines(), args.kind):
             print(line)
         return
-    actions = {"install": lambda: install(getattr(args, "archive", None)), "doctor": doctor,
+    actions = {"install": lambda: install(getattr(args, "archive", None)), "doctor": doctor, "manage": manage,
                "test": smoke, "container-test": container_test, "dns-test": dns_test,
                "network-test": lambda: network_test(getattr(args, "show_ip", False))}
     if args.command:
@@ -324,19 +369,32 @@ def run(args):
             return
         if key in {str(n+1) for n in range(len(MENU))}:
             try:
-                actions[MENU[int(key) - 1][0]]()
+                name = MENU[int(key) - 1][0]
+                if name in deploy.COMMANDS:
+                    params = argparse.Namespace(command=name, offline=False)
+                    if name == "up":
+                        params.offline = input("Использовать локальный образ и кеш? [y/N] ").strip().lower() in ("y", "д", "да")
+                    if name == "tune":
+                        params.service = input("Сервис (control, youtube, discord): ").strip()
+                        params.protocol = input("Протокол (tls, h3, http): ").strip()
+                        params.all = False
+                        params.apply = input("Применить успешный результат? [y/N] ").strip().lower() in ("y", "д", "да")
+                    deploy.run(params, sys.modules[__name__])
+                else:
+                    actions[name]()
             except ERRORS as e:
                 print("Ошибка:", e)
             if sys.stdin.isatty():
                 input("\nНажмите Enter для возврата в меню ")
 
 
-ERRORS = (OSError, ValueError, tarfile.TarError, subprocess.SubprocessError)
+ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError, tarfile.TarError, subprocess.SubprocessError)
 if __name__ == "__main__":
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command")
+    deploy.configure(sub)
     sub.add_parser("fetch").add_argument("file", type=Path)
     sub.add_parser("network-test").add_argument("--show-ip", action="store_true",
         help="Показать внешние IP без маскировки")
